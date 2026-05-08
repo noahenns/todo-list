@@ -1,23 +1,4 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {
-  getFirestore,
-  collection,
-  addDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {
-  getAuth,
-  onAuthStateChanged,
-  signOut,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
 const loginBtn = document.querySelector('#login');
 const registerBtn = document.querySelector('#register');
@@ -39,14 +20,12 @@ const doneCount = document.querySelector('#done-count');
 const priorityCount = document.querySelector('#priority-count');
 
 const STORAGE_KEY = 'flowtodos_local';
-const CLOUD_CONFIG_KEY = 'flowtodos_firebase_config';
+const CLOUD_CONFIG_KEY = 'flowtodos_supabase_config';
 
 let currentFilter = 'all';
 let todos = [];
 let activeUser = null;
-let unsubTodos = null;
-let auth = null;
-let db = null;
+let supabase = null;
 let useLocalMode = false;
 
 function getSavedCloudConfig() {
@@ -61,10 +40,8 @@ function getSavedCloudConfig() {
 
 function initCloudIfConfigured() {
   const config = getSavedCloudConfig();
-  if (!config?.apiKey || !config?.authDomain || !config?.projectId) return false;
-  const app = initializeApp(config);
-  auth = getAuth(app);
-  db = getFirestore(app);
+  if (!config?.url || !config?.anonKey) return false;
+  supabase = createClient(config.url, config.anonKey);
   return true;
 }
 
@@ -119,6 +96,26 @@ function setFilter(filter) {
   draw();
 }
 
+async function refreshCloudTodos() {
+  if (!supabase || !activeUser) return;
+  const { data, error } = await supabase
+    .from('todos')
+    .select('id,title,priority,done,created_at')
+    .order('created_at', { ascending: false });
+  if (error) {
+    authState.textContent = `Cloud Sync Fehler: ${error.message}`;
+    return;
+  }
+  todos = (data ?? []).map((row) => ({
+    id: row.id,
+    title: row.title,
+    priority: row.priority,
+    done: row.done,
+    createdAt: row.created_at,
+  }));
+  draw();
+}
+
 async function createTodo(title, priority) {
   if (useLocalMode) {
     todos.unshift({ id: crypto.randomUUID(), title, priority, done: false, createdAt: Date.now() });
@@ -126,13 +123,13 @@ async function createTodo(title, priority) {
     draw();
     return;
   }
-  if (!activeUser || !db) return;
-  await addDoc(collection(db, `users/${activeUser.uid}/todos`), {
-    title,
-    priority,
-    done: false,
-    createdAt: serverTimestamp(),
-  });
+  if (!activeUser || !supabase) return;
+  const { error } = await supabase.from('todos').insert({ title, priority, done: false, user_id: activeUser.id });
+  if (error) {
+    authState.textContent = `Erstellen fehlgeschlagen: ${error.message}`;
+    return;
+  }
+  await refreshCloudTodos();
 }
 
 async function toggleTodo(id, done) {
@@ -142,8 +139,13 @@ async function toggleTodo(id, done) {
     draw();
     return;
   }
-  if (!activeUser || !db) return;
-  await updateDoc(doc(db, `users/${activeUser.uid}/todos/${id}`), { done });
+  if (!activeUser || !supabase) return;
+  const { error } = await supabase.from('todos').update({ done }).eq('id', id);
+  if (error) {
+    authState.textContent = `Update fehlgeschlagen: ${error.message}`;
+    return;
+  }
+  await refreshCloudTodos();
 }
 
 async function removeTodo(id) {
@@ -153,46 +155,43 @@ async function removeTodo(id) {
     draw();
     return;
   }
-  if (!activeUser || !db) return;
-  await deleteDoc(doc(db, `users/${activeUser.uid}/todos/${id}`));
-}
-
-function subscribeTodos() {
-  if (!activeUser || !db) return;
-  if (unsubTodos) unsubTodos();
-  const q = query(collection(db, `users/${activeUser.uid}/todos`), orderBy('createdAt', 'desc'));
-  unsubTodos = onSnapshot(q, (snap) => {
-    todos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    draw();
-  });
+  if (!activeUser || !supabase) return;
+  const { error } = await supabase.from('todos').delete().eq('id', id);
+  if (error) {
+    authState.textContent = `Löschen fehlgeschlagen: ${error.message}`;
+    return;
+  }
+  await refreshCloudTodos();
 }
 
 async function handleLogin() {
-  if (!auth) return;
+  if (!supabase) return;
   const email = emailInput.value.trim();
   const password = passwordInput.value;
   if (!email || !password) {
     authState.textContent = 'Bitte E-Mail und Passwort eingeben.';
     return;
   }
-  await signInWithEmailAndPassword(auth, email, password);
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
 }
 
 async function handleRegister() {
-  if (!auth) return;
+  if (!supabase) return;
   const email = emailInput.value.trim();
   const password = passwordInput.value;
   if (!email || !password) {
     authState.textContent = 'Bitte E-Mail und Passwort eingeben.';
     return;
   }
-  await createUserWithEmailAndPassword(auth, email, password);
+  const { error } = await supabase.auth.signUp({ email, password });
+  if (error) throw error;
+  authState.textContent = 'Registrierung gestartet. Bitte E-Mail bestätigen, falls aktiviert.';
 }
 
 function activateLocalMode() {
   useLocalMode = true;
-  activeUser = { uid: 'local-user' };
-  if (unsubTodos) unsubTodos();
+  activeUser = { id: 'local-user' };
   loadLocalTodos();
   draw();
   authState.textContent = 'Lokaler Modus aktiv. Daten bleiben nur auf diesem Gerät.';
@@ -202,8 +201,8 @@ function activateLocalMode() {
 loginBtn.addEventListener('click', () => handleLogin().catch((e) => (authState.textContent = `Login fehlgeschlagen: ${e.message}`)));
 registerBtn.addEventListener('click', () => handleRegister().catch((e) => (authState.textContent = `Registrierung fehlgeschlagen: ${e.message}`)));
 logoutBtn.addEventListener('click', async () => {
-  if (!auth) return;
-  await signOut(auth);
+  if (!supabase) return;
+  await supabase.auth.signOut();
 });
 
 useLocalBtn.addEventListener('click', activateLocalMode);
@@ -211,8 +210,8 @@ useLocalBtn.addEventListener('click', activateLocalMode);
 saveCloudConfigBtn.addEventListener('click', () => {
   try {
     const parsed = JSON.parse(cloudConfigInput.value);
-    if (!parsed.apiKey || !parsed.authDomain || !parsed.projectId) {
-      authState.textContent = 'Config unvollständig: apiKey, authDomain und projectId sind Pflicht.';
+    if (!parsed.url || !parsed.anonKey) {
+      authState.textContent = 'Config unvollständig: url und anonKey sind Pflicht.';
       return;
     }
     localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(parsed));
@@ -253,22 +252,35 @@ document.querySelector('#toggle-theme').addEventListener('click', () => {
 
 const cloudReady = initCloudIfConfigured();
 if (!cloudReady) {
-  authState.textContent = 'Keine Cloud-Config gefunden. Nutze lokalen Modus oder füge Cloud-Config ein.';
+  authState.textContent = 'Keine Cloud-Config gefunden. Nutze lokalen Modus oder füge Supabase-Config ein.';
   activateLocalMode();
 } else {
-  onAuthStateChanged(auth, (user) => {
-    if (useLocalMode) return;
-    activeUser = user;
-    if (user) {
-      authState.textContent = `Angemeldet als ${user.email ?? 'Nutzer'} · Cloud Sync aktiv.`;
+  supabase.auth.getSession().then(({ data }) => {
+    activeUser = data.session?.user ?? null;
+    if (activeUser) {
+      authState.textContent = `Angemeldet als ${activeUser.email ?? 'Nutzer'} · Cloud Sync aktiv.`;
       logoutBtn.classList.remove('hidden');
-      subscribeTodos();
+      refreshCloudTodos();
     } else {
       authState.textContent = 'Nicht angemeldet. Bitte in der App anmelden.';
       logoutBtn.classList.add('hidden');
       todos = [];
       draw();
-      if (unsubTodos) unsubTodos();
+    }
+  });
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    if (useLocalMode) return;
+    activeUser = session?.user ?? null;
+    if (activeUser) {
+      authState.textContent = `Angemeldet als ${activeUser.email ?? 'Nutzer'} · Cloud Sync aktiv.`;
+      logoutBtn.classList.remove('hidden');
+      refreshCloudTodos();
+    } else {
+      authState.textContent = 'Nicht angemeldet. Bitte in der App anmelden.';
+      logoutBtn.classList.add('hidden');
+      todos = [];
+      draw();
     }
   });
 }
