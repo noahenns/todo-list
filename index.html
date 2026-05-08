@@ -28,10 +28,22 @@
 
       <section class="auth-grid">
         <article id="auth-card" class="card">
-          <h2>Cloud Sync aktivieren</h2>
-          <p class="subtle">Melde dich anonym an, um Todos sicher auf allen Geräten zu speichern.</p>
-          <button id="anonymous-login" class="primary-btn">Anonym anmelden</button>
+          <h2>Anmeldung in der App</h2>
+          <p class="subtle">Kein Login mehr in Dateien nötig. Melde dich direkt hier an.</p>
+          <input id="auth-email" type="email" placeholder="E-Mail" />
+          <input id="auth-password" type="password" placeholder="Passwort" />
+          <div class="topbar-actions" style="margin-top: 12px;">
+            <button id="login" class="primary-btn">Login</button>
+            <button id="register" class="ghost-btn">Registrieren</button>
+            <button id="use-local" class="ghost-btn">Nur lokal nutzen</button>
+          </div>
           <p id="auth-state" class="subtle"></p>
+          <details style="margin-top: 12px;">
+            <summary>Cloud-Datenbank konfigurieren (optional)</summary>
+            <p class="subtle">Füge Firebase Config als JSON ein. Wird lokal im Browser gespeichert.</p>
+            <textarea id="cloud-config" rows="6" style="width:100%;" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}'></textarea>
+            <button id="save-cloud-config" class="ghost-btn" style="margin-top:8px;">Cloud-Config speichern</button>
+          </details>
         </article>
 
         <article class="card stats">
