@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FlowTodos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar card">
+        <div>
+          <p class="label">Cross-Platform Todo App</p>
+          <h1>FlowTodos</h1>
+          <p class="subtitle">Modern, schnell und auf iPad, Mac, Dell, HP & Co. synchron.</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="toggle-theme" class="ghost-btn" aria-label="Theme wechseln">🌙</button>
+          <button id="logout" class="ghost-btn hidden">Logout</button>
+        </div>
+      </header>
+
+      <section class="auth-grid">
+        <article id="auth-card" class="card">
+          <h2>Cloud Sync aktivieren</h2>
+          <p class="subtle">Melde dich anonym an, um Todos sicher auf allen Geräten zu speichern.</p>
+          <button id="anonymous-login" class="primary-btn">Anonym anmelden</button>
+          <p id="auth-state" class="subtle"></p>
+        </article>
+
+        <article class="card stats">
+          <h2>Heute</h2>
+          <div class="stats-grid">
+            <div>
+              <span id="open-count">0</span>
+              <p>Offen</p>
+            </div>
+            <div>
+              <span id="done-count">0</span>
+              <p>Erledigt</p>
+            </div>
+            <div>
+              <span id="priority-count">0</span>
+              <p>Prio</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="card composer">
+        <form id="todo-form">
+          <input id="todo-input" type="text" placeholder="Was steht als Nächstes an?" maxlength="140" required />
+          <select id="todo-priority" aria-label="Priorität">
+            <option value="4">P4 · Normal</option>
+            <option value="3">P3 · Wichtig</option>
+            <option value="2">P2 · Hoch</option>
+            <option value="1">P1 · Kritisch</option>
+          </select>
+          <button class="primary-btn" type="submit">Hinzufügen</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="filters">
+          <button data-filter="all" class="chip active">Alle</button>
+          <button data-filter="open" class="chip">Offen</button>
+          <button data-filter="done" class="chip">Erledigt</button>
+          <button data-filter="priority" class="chip">Priorität</button>
+        </div>
+        <ul id="todo-list"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
